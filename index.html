@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIF – Hitta en domare</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<style>
+:root{--ink:#17231e;--muted:#65736c;--line:#dce4df;--paper:#fff;--green:#164b38;--bg:#f4f7f5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:var(--green);color:white;padding:22px max(20px,calc((100vw - 1200px)/2))}
+header .eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.8}
+h1{font-size:clamp(25px,4vw,36px);margin:5px 0 3px}header p{margin:0;opacity:.9}
+main{max-width:1200px;margin:20px auto;padding:0 16px}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:15px;margin-bottom:14px}
+.controls{display:grid;grid-template-columns: minmax(210px,1fr) auto;gap:12px;align-items:end}
+label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:5px}
+input[type=search]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:9px;font:inherit}
+.filters{display:flex;flex-wrap:wrap;gap:8px 14px;padding-top:12px}
+.filters label{display:flex;align-items:center;gap:7px;margin:0;color:var(--ink);font-size:14px;font-weight:500}
+.filters input{accent-color:var(--green);width:16px;height:16px}
+#status{font-size:13px;color:var(--muted);padding-top:10px}
+#map{height:min(70vh,760px);min-height:480px;border-radius:12px;border:1px solid var(--line);z-index:1}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:12px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.note{font-size:13px;color:var(--muted)}
+footer{max-width:1200px;margin:0 auto;padding:0 16px 28px;color:var(--muted);font-size:12px}
+.popup-title{font-weight:750;margin-bottom:6px}.person{padding:5px 0;border-top:1px solid #eee}.person small{display:block;color:#65736c}
+button{border:1px solid var(--line);background:white;border-radius:8px;padding:9px 12px;cursor:pointer;font:inherit}
+button:hover{background:#f0f5f2}
+@media(max-width:650px){.controls{grid-template-columns:1fr}#map{min-height:62vh}}
+</style>
+</head>
+<body>
+<header><div class="eyebrow">Svenska Islandshästförbundet</div><h1>Hitta en domare</h1><p>Geografisk översikt över domare i SIF:s domarlista.</p></header>
+<main>
+<section class="panel">
+  <div class="controls">
+    <div><label for="search">Sök domare eller ort</label><input id="search" type="search" placeholder="Skriv namn eller ort…"></div>
+    <button id="reset" type="button">Rensa filter</button>
+  </div>
+  <div class="filters">
+    <label><input type="checkbox" class="cat" value="Sportdomare" checked> Sportdomare</label>
+    <label><input type="checkbox" class="cat" value="GK-domare" checked> GK-domare</label>
+    <label><input type="checkbox" class="cat" value="Gæðingalistdomare" checked> Gæðingalistdomare</label>
+  </div>
+  <div id="status">Förbereder kartan…</div>
+</section>
+<section class="panel">
+  <div id="map" aria-label="Karta över domarnas bostadsorter"></div>
+  <div class="legend">
+    <span><i class="dot" style="background:#1769aa"></i>Sport</span>
+    <span><i class="dot" style="background:#d17a18"></i>GK</span>
+    <span><i class="dot" style="background:#25845a"></i>Gæðingalist</span>
+  </div>
+</section>
+<section class="panel note">
+  <strong>Om kartan.</strong> Kartan visar orter som anges i SIF:s domarlista, inte exakta bostadsadresser. Domare på samma ort samlas i en markering. Domare utan angiven ort visas inte på kartan. Kontaktuppgifter publiceras inte.
+  <div id="exceptions" style="margin-top:7px"></div>
+</section>
+</main>
+<footer>Källa: SIF:s domarlista, filversion oktober 2026. Kartunderlag © OpenStreetMap-bidragsgivare. Ortspunkter hämtas från OpenStreetMap/Photon när kartan öppnas.</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+const DATA = {"source": "SIF Domarlista hemsidan 2026-10.xlsx, fliken Aktiva", "source_date": "2026-10", "entries": [{"name": "Agerhill, Caroline", "city": "Bälinge", "level": "Nationell/Aktiv GK/GL", "category": "Sportdomare"}, {"name": "Ahnfelt Elin", "city": "Vallentuna", "level": "Lokal", "category": "Sportdomare"}, {"name": "Ahnfelt Emmy", "city": "Stockholm", "level": "Lokal", "category": "Sportdomare"}, {"name": "Andersson Järmark, Lena", "city": "Norrköping", "level": "Lokal", "category": "Sportdomare"}, {"name": "Andersson, Anna", "city": "Ljungsbro", "level": "Lokal/Aktiv GK", "category": "Sportdomare"}, {"name": "Andersson Lindholm, Nathalie", "city": "Fjärås", "level": "Lokal", "category": "Sportdomare"}, {"name": "Andersson, Sara", "city": "Riddarhyttan", "level": "Lokal", "category": "Sportdomare"}, {"name": "Andréasson, Pia", "city": "Täby", "level": "FEIF/Aktiv GK", "category": "Sportdomare"}, {"name": "Andréewitch, Nadja", "city": "Almunge", "level": "Nationell", "category": "Sportdomare"}, {"name": "Arnbjörnsson, Ivar Már", "city": "Ludvika", "level": "Lokal", "category": "Sportdomare"}, {"name": "Asplund, Johanna", "city": "Kolmården", "level": "Lokal", "category": "Sportdomare"}, {"name": "Backan, Ulrika", "city": "Rengsjö", "level": "Nationell/Aktiv GK/GL", "category": "Sportdomare"}, {"name": "Berg, Anna-Lena", "city": "Nykvarn", "level": "Nationell", "category": "Sportdomare"}, {"name": "Berg, Jamila", "city": "Gävle", "level": "Nationell", "category": "Sportdomare"}, {"name": "Berg, Maria", "city": "Sandviken", "level": "Nationell/GL", "category": "Sportdomare"}, {"name": "Bergholtz, Nina", "city": "Gamleby", "level": "Nationell/Aktiv GK", "category": "Sportdomare"}, {"name": "Berkeby, Josefine", "city": "Läckeby", "level": "Lokal/Aktiv GK", "category": "Sportdomare"}, {"name": "Björkman, Ida", "city": "Gävle", "level": "Lokal", "category": "Sportdomare"}, {"name": "Dahlén, Frida", "city": "Karlstad", "level": "Lokal", "category": "Sportdomare"}, {"name": "Edvardsson, Berit", "city": "Aspås", "level": "Lokal", "category": "Sportdomare"}, {"name": "Elmgren, Malin", "city": "Sollebrunn", "level": "FEIF", "category": "Sportdomare"}, {"name": "Elsa Eriksson", "city": "Bälinge", "level": "Lokal", "category": "Sportdomare"}, {"name": "Eriksson, Jex", "city": "Västerhaninge", "level": "Lokal/Aktiv GK", "category": "Sportdomare"}, {"name": "Eriksson, Åsa", "city": "Arvika", "level": "Lokal", "category": "Sportdomare"}, {"name": "Flank Elffors, Kicki", "city": "Njutånger", "level": "Nationell", "category": "Sportdomare"}, {"name": "Fornstedt, Anne", "city": "Bälinge", "level": "FEIF", "category": "Sportdomare"}, {"name": "Frändén Jonaz", "city": "Nyland", "level": "Lokal", "category": "Sportdomare"}, {"name": "Gaude, Kamilla", "city": "Södertälje", "level": "Nationell", "category": "Sportdomare"}, {"name": "Gejland Madeleine", "city": "Sollefteå", "level": "Lokal", "category": "Sportdomare"}, {"name": "Gislason, Haflidi", "city": "Vänge", "level": "Nationell", "category": "Sportdomare"}, {"name": "Gunnarsson, Karin", "city": "Kyrkhult", "level": "Lokal/Aktiv GK", "category": "Sportdomare"}, {"name": "Göransson, Jenny", "city": "Värmdö", "level": "FEIF/ Aktiv GK", "category": "Sportdomare"}, {"name": "Hagander, Ylva", "city": "Västerhaninge", "level": "Lokal", "category": "Sportdomare"}, {"name": "Hammarlund Filippa", "city": "Uppsala", "level": "Lokal", "category": "Sportdomare"}, {"name": "Hammarström, Helena", "city": "Sollebrunn", "level": "Nationell", "category": "Sportdomare"}, {"name": "Hauschildt, Stina", "city": "Segeltorp", "level": "Lokal/Aktiv GK", "category": "Sportdomare"}, {"name": "Hellberg, Ida", "city": "Eskilstuna", "level": "Lokal", "category": "Sportdomare"}, {"name": "Holmén-Nevander, Sissel", "city": "Norsholm", "level": "Nationell", "category": "Sportdomare"}, {"name": "Holmquist, Kia", "city": "Vallentuna", "level": "FEIF", "category": "Sportdomare"}, {"name": "Häggberg, Johan", "city": "Knivsta", "level": "FEIF", "category": "Sportdomare"}, {"name": "Häggberg, Peter", "city": "Knivsta", "level": "FEIF", "category": "Sportdomare"}, {"name": "Ivarsson, Rebecca", "city": "Oskarshamn", "level": "Lokal", "category": "Sportdomare"}, {"name": "Jardelin, Anna", "city": "Söderköping", "level": "Nationell/Aktiv GK", "category": "Sportdomare"}, {"name": "Jónasson Rebecca", "city": "Laholm", "level": "Lokal/ Aktiv GK", "category": "Sportdomare"}, {"name": "Johansson, Mia", "city": "Eskilstuna", "level": "Lokal", "category": "Sportdomare"}, {"name": "Jörnegren Alexandra", "city": "Uttran", "level": "Lokal", "category": "Sportdomare"}, {"name": "Kaspersson Jenny", "city": "Dalum", "level": "Lokal", "category": "Sportdomare"}, {"name": "Karlsson Liza Esmeralda", "city": "Vårgårda", "level": "Lokal", "category": "Sportdomare"}, {"name": "Keskitalo, Nina", "city": "Stockholm", "level": "Nationell", "category": "Sportdomare"}, {"name": "Sara Kilsgård", "city": "Järfälla", "level": "Lokal", "category": "Sportdomare"}, {"name": "Kruse, Ann", "city": "Svenshögen", "level": "Lokal", "category": "Sportdomare"}, {"name": "Larsson, Johannes", "city": "Lycke", "level": "Nationell/Aktiv GK", "category": "Sportdomare"}, {"name": "Larsson-Ström, Kina", "city": "Tanumshede", "level": "Lokal", "category": "Sportdomare"}, {"name": "Lennartsson, Lena", "city": "Grillby", "level": "FEIF", "category": "Sportdomare"}, {"name": "Lindberg, Jennie", "city": "Skellefteå", "level": "Lokal", "category": "Sportdomare"}, {"name": "Lindgren, Gunilla", "city": "Bälinge", "level": "Nationell", "category": "Sportdomare"}, {"name": "Lindström, Frida", "city": "Riddarhyttan", "level": "Lokal", "category": "Sportdomare"}, {"name": "Ljungars Saga", "city": "Linköping", "level": "Lokal", "category": "Sportdomare"}, {"name": "Ljungqvist, Marcus", "city": "Linköping", "level": "Nationell/Aktiv GK", "category": "Sportdomare"}, {"name": "Lodetoft Emelie", "city": "Eskilstuna", "level": "Lokal", "category": "Sportdomare"}, {"name": "Löwenberg, Therese", "city": "Älvängen", "level": "Lokal", "category": "Sportdomare"}, {"name": "Lövgren-Suvanto, Frida", "city": "Västerås", "level": "Lokal", "category": "Sportdomare"}, {"name": "Manske, Thomas", "city": "Stenstorp", "level": "Nationell", "category": "Sportdomare"}, {"name": "Nordlander, Sebastian", "city": "Östhammar", "level": "Nationell", "category": "Sportdomare"}, {"name": "Oddsson Caroline", "city": "Åtvidaberg", "level": "Lokal/Aktiv GK", "category": "Sportdomare"}, {"name": "Olovsson, Lisa", "city": "Johanneshov", "level": "FEIF", "category": "Sportdomare"}, {"name": "Orrling Kristina", "city": "Uppsala", "level": "Nationell", "category": "Sportdomare"}, {"name": "Paulsson, Malin", "city": "Vetlanda", "level": "Nationell", "category": "Sportdomare"}, {"name": "Rolfsdotter, Camilla A", "city": "Skärblacka", "level": "Nationell/Aktiv GK", "category": "Sportdomare"}, {"name": "Röst, Anne-Marie", "city": "Vallentuna", "level": "Lokal", "category": "Sportdomare"}, {"name": "Sahlström Tindra", "city": "Katrineholm", "level": "Lokal", "category": "Sportdomare"}, {"name": "Sandsten, Annika", "city": "Sala", "level": "Lokal", "category": "Sportdomare"}, {"name": "Silfverforsen, Jacqueline", "city": "Eskilstuna", "level": "FEIF/GL", "category": "Sportdomare"}, {"name": "Schön, Malin", "city": "Tungelsta", "level": "Nationell", "category": "Sportdomare"}, {"name": "Stålhammar Isabella", "city": "Torshälla", "level": "Lokal", "category": "Sportdomare"}, {"name": "Thilander Louise", "city": "Saxtorp", "level": "Lokal", "category": "Sportdomare"}, {"name": "Törnqvist, Lina", "city": "Ljungaverk", "level": "Lokal", "category": "Sportdomare"}, {"name": "Wahlström, Jacqueline", "city": "Eskilstuna", "level": "FEIF/GL", "category": "Sportdomare"}, {"name": "Wendéus, Ulrika", "city": "Täby", "level": "Nationell", "category": "Sportdomare"}, {"name": "Werner, Ann-Marie", "city": "Vallentuna", "level": "Nationell", "category": "Sportdomare"}, {"name": "Werner, Gunnar", "city": "Vallentuna", "level": "Nationell", "category": "Sportdomare"}, {"name": "Vestman Tindra", "city": "Lund", "level": "Lokal/ Aktiv GK", "category": "Sportdomare"}, {"name": "Vidberg, Elin", "city": "Älvsered", "level": "Lokal", "category": "Sportdomare"}, {"name": "Wik, Ewa", "city": "Borlänge", "level": "Lokal", "category": "Sportdomare"}, {"name": "Wiktorsson Jenny", "city": "Vetlanda", "level": "Lokal", "category": "Sportdomare"}, {"name": "William, Åsa", "city": "Borensberg", "level": "FEIF", "category": "Sportdomare"}, {"name": "Åhsberg, Anna", "city": "Gävle", "level": "Nationell", "category": "Sportdomare"}, {"name": "Åkerström, Karin", "city": "Tvååker", "level": "Lokal", "category": "Sportdomare"}, {"name": "Östangård, Veronica", "city": "Mönsterås", "level": "Lokal", "category": "Sportdomare"}, {"name": "Anna Andersson", "city": "Ljungsbro", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Anna Funni Jonasson", "city": "Skillingaryd", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Anna Jardelin", "city": "Söderköping", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Camilla Rolfsdotter", "city": "Skärblacka", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Caroline Agerhill", "city": "Bälinge", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Caroline Oddsson", "city": "Linköping", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Daniel Sundin", "city": "Hästveda", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Emil Sundstörm", "city": "Mellerud", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Emilia Lif", "city": "Hässleholm", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Gisli Guðjónsson", "city": "Uppsala", "level": "Landsdómari", "category": "GK-domare"}, {"name": "Helena Adalsteinsdottir", "city": "Klippan", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Illugi Gudmar Pálsson", "city": "Hässleholm", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Jennie Filipsson Eriksson", "city": "Ljungbyhed", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Jenny Göransson", "city": "Stockholm", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Jex Eriksson", "city": "Västerhaninge", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Jónasson Rebecca", "city": "Laholm", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Josefine Berkeby", "city": "Läckeby", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Julius Pétursson", "city": "Linderöd", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Jökull Gudmundsson", "city": "Avesta", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Karin Gunnarsson", "city": "Kyrkhult", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Katie Brumpton", "city": "Hästveda", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Kristina Pettersson", "city": "Örebro", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Larsson, Johannes", "city": "Lycke", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Linnea Einarsson", "city": "Söderhamn", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Marcus Ljungqvist", "city": "Linköping", "level": "Landsdomari", "category": "GK-domare"}, {"name": "Nina Bergholtz", "city": "Gamleby", "level": "Landsdomari", "category": "GK-domare"}, {"name": "Pia Andréasson", "city": "Täby", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Sirpa Brumpton", "city": "Hästveda", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Stina Hauschildt", "city": "Segeltorp", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Tina (Christina) von Dardel", "city": "Åkerberga", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Tindra Vestman", "city": "Lund", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Ulrika Backan", "city": "Rengsjö", "level": "Héraðsdómari", "category": "GK-domare"}, {"name": "Silfverforsen, Jacqueline", "city": "Eskilstuna", "level": "Gæðingalist", "category": "Gæðingalistdomare"}, {"name": "Nevander-Holmén, Åsa", "city": "Norsholm", "level": "Gæðingalist", "category": "Gæðingalistdomare"}, {"name": "Backan, Ulrika", "city": "Rengsjö", "level": "Gæðingalist", "category": "Gæðingalistdomare"}, {"name": "Andersson, Anna", "city": "Ljungsbro", "level": "Gæðingalist", "category": "Gæðingalistdomare"}, {"name": "Berg, Maria", "city": "Sandviken", "level": "Gæðingalist", "category": "Gæðingalistdomare"}, {"name": "Caroline Agerhill", "city": "Bälinge", "level": "Gæðingalist", "category": "Gæðingalistdomare"}], "towns": ["Almunge", "Arvika", "Aspås", "Avesta", "Borensberg", "Borlänge", "Bälinge", "Dalum", "Eskilstuna", "Fjärås", "Gamleby", "Grillby", "Gävle", "Hässleholm", "Hästveda", "Johanneshov", "Järfälla", "Karlstad", "Katrineholm", "Klippan", "Knivsta", "Kolmården", "Kyrkhult", "Laholm", "Linderöd", "Linköping", "Ljungaverk", "Ljungbyhed", "Ljungsbro", "Ludvika", "Lund", "Lycke", "Läckeby", "Mellerud", "Mönsterås", "Njutånger", "Norrköping", "Norsholm", "Nykvarn", "Nyland", "Oskarshamn", "Rengsjö", "Riddarhyttan", "Sala", "Sandviken", "Saxtorp", "Segeltorp", "Skellefteå", "Skillingaryd", "Skärblacka", "Sollebrunn", "Sollefteå", "Stenstorp", "Stockholm", "Svenshögen", "Söderhamn", "Söderköping", "Södertälje", "Tanumshede", "Torshälla", "Tungelsta", "Tvååker", "Täby", "Uppsala", "Uttran", "Vallentuna", "Vetlanda", "Vänge", "Värmdö", "Västerhaninge", "Västerås", "Vårgårda", "Älvsered", "Älvängen", "Åkerberga", "Åtvidaberg", "Örebro", "Östhammar"], "missing_location_count": 4, "missing_location_names": ["Carolina Denkert (GK-domare)", "Matilda Jeppsson (GK-domare)", "Vilma Billström (GK-domare)", "Camilla Hed (Gæðingalistdomare)"], "foreign_entries": [{"name": "Alexandra Montan Gray", "city": "Encinitas, CA USA", "level": "Landsdomari", "category": "GK-domare"}]};
+const colors = {"Sportdomare":"#1769aa","GK-domare":"#d17a18","Gæðingalistdomare":"#25845a"};
+const map = L.map('map').setView([62.2,16.5],4);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  maxZoom:18, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+}).addTo(map);
+const cluster = L.markerClusterGroup({showCoverageOnHover:false, spiderfyOnMaxZoom:true});
+map.addLayer(cluster);
+const search = document.getElementById('search');
+const status = document.getElementById('status');
+const cats = [...document.querySelectorAll('.cat')];
+const selected = new Set(cats.filter(x=>x.checked).map(x=>x.value));
+const markers = [];
+let townCoords = {};
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+async function geocodeTown(town){
+  const q = town + ', Sverige';
+  try {
+    const url = 'https://photon.komoot.io/api/?limit=1&lang=sv&q=' + encodeURIComponent(q);
+    const res = await fetch(url);
+    if(!res.ok) throw new Error('Geokodning misslyckades');
+    const json = await res.json();
+    const f = json.features && json.features[0];
+    if(!f) return null;
+    const [lon,lat] = f.geometry.coordinates;
+    return [lat,lon];
+  } catch(e){ return null; }
+}
+function popupHtml(town, entries){
+  const ordered = [...entries].sort((a,b)=>a.category.localeCompare(b.category,'sv')||a.name.localeCompare(b.name,'sv'));
+  return `<div class="popup-title">${escapeHtml(town)} <span style="font-weight:400;color:#667">${ordered.length} listposter</span></div>`+
+    ordered.map(p=>`<div class="person"><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.category)} · ${escapeHtml(p.level||'Nivå ej angiven')}</small></div>`).join('');
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function visibleEntries(town){
+  const q=search.value.trim().toLocaleLowerCase('sv');
+  return DATA.entries.filter(p=>p.city===town && selected.has(p.category) &&
+    (!q || (p.name+' '+p.city+' '+p.level).toLocaleLowerCase('sv').includes(q)));
+}
+function draw(){
+  cluster.clearLayers();
+  markers.forEach(({town,marker})=>{
+    const es=visibleEntries(town);
+    if(!es.length)return;
+    const catsHere=[...new Set(es.map(e=>e.category))];
+    const c=catsHere.length===1 ? colors[catsHere[0]] : '#52635a';
+    marker.setIcon(L.divIcon({className:'',html:`<div style="width:19px;height:19px;border:3px solid white;border-radius:50%;background:${c};box-shadow:0 1px 5px #5559"></div>`,iconSize:[19,19],iconAnchor:[9,9]}));
+    marker.setPopupContent(popupHtml(town,es));
+    cluster.addLayer(marker);
+  });
+  const count=DATA.entries.filter(p=>selected.has(p.category) && (!search.value.trim() || (p.name+' '+p.city+' '+p.level).toLocaleLowerCase('sv').includes(search.value.trim().toLocaleLowerCase('sv')))).length;
+  status.textContent=`Visar ${count} domarlistposter på ${cluster.getLayers().length} orter.`;
+}
+async function init(){
+  const towns=DATA.towns;
+  let done=0, failed=[];
+  // Geocode in small batches to avoid sending a burst of requests.
+  for(let i=0;i<towns.length;i+=3){
+    const batch=towns.slice(i,i+3);
+    const results=await Promise.all(batch.map(t=>geocodeTown(t)));
+    batch.forEach((town,j)=>{
+      const coords=results[j];
+      if(coords){
+        const marker=L.marker(coords).bindPopup('');
+        markers.push({town,marker});
+        townCoords[town]=coords;
+      } else failed.push(town);
+      done++;
+    });
+    status.textContent=`Hämtar orter: ${done} av ${towns.length}…`;
+    await sleep(500);
+  }
+  draw();
+  const group=L.featureGroup(markers.map(x=>x.marker));
+  if(markers.length) map.fitBounds(group.getBounds().pad(0.08));
+  const ex=[];
+  if(DATA.missing_location_count) ex.push(`${DATA.missing_location_count} poster saknar ort: ${DATA.missing_location_names.join('; ')}.`);
+  if(DATA.foreign_entries.length) ex.push(`${DATA.foreign_entries.length} post(er) har utländsk ort och visas inte på Sverigekartan: ${DATA.foreign_entries.map(x=>x.name+' – '+x.city).join('; ')}.`);
+  if(failed.length) ex.push(`Kunde inte hitta kartposition för: ${failed.join(', ')}.`);
+  document.getElementById('exceptions').textContent=ex.join(' ');
+}
+cats.forEach(c=>c.addEventListener('change',()=>{if(c.checked)selected.add(c.value);else selected.delete(c.value);draw();}));
+search.addEventListener('input',draw);
+document.getElementById('reset').addEventListener('click',()=>{search.value='';cats.forEach(c=>{c.checked=true;selected.add(c.value)});draw();});
+init();
+</script>
+</body></html>
