@@ -81,16 +81,18 @@ const markers = [];
 let townCoords = {};
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 async function geocodeTown(town){
-  const q = town + ', Sverige';
+  // Use Open-Meteo's public geocoding API. It supports browser requests
+  // and avoids relying on the previous Photon endpoint.
   try {
-    const url = 'https://photon.komoot.io/api/?limit=1&lang=sv&q=' + encodeURIComponent(q);
+    const url = 'https://geocoding-api.open-meteo.com/v1/search?count=10&language=sv&format=json&name=' + encodeURIComponent(town);
     const res = await fetch(url);
     if(!res.ok) throw new Error('Geokodning misslyckades');
     const json = await res.json();
-    const f = json.features && json.features[0];
-    if(!f) return null;
-    const [lon,lat] = f.geometry.coordinates;
-    return [lat,lon];
+    const results = (json.results || []).filter(x => x.country_code === 'SE');
+    if(!results.length) return null;
+    const exact = results.find(x => String(x.name).toLocaleLowerCase('sv') === town.toLocaleLowerCase('sv'));
+    const place = exact || results[0];
+    return [place.latitude, place.longitude];
   } catch(e){ return null; }
 }
 function popupHtml(town, entries){
